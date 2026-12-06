@@ -1,16 +1,17 @@
 # Cat Chaos
 
-고양이가 가구 위로 뛰어올라 앞발로 물건을 떨어뜨리는 2d Pygame 게임, 추후에 unity 나 그런걸 다루게 되면 3D로 확장 예정
+고양이가 가구 위로 뛰어올라 앞발로 물건을 떨어뜨리는 2d Pygame 게임, 최종 목표는 3d에 자유도도 높인 게임으로 확장 예정
 
 ## 
 
 ## 실행
 
-main.py 를 다운 받은 파일 폴더를 열어서 파일 탐색기 위쪽 주소창을 클릭하고 Ctrl+C로 폴더 경로를 복사 후 Anaconda Prompt에 cd /d "를 입력하고, 복사한 경로를 붙여 넣은 뒤 마지막에 "를 닫고 엔터 누르기
+main.py 를 다운 받은 파일 폴더를 열어서 파일 탐색기 위쪽 주소창을 클릭하고 Ctrl+C로 폴더 경로를 복사 후 Anaconda Prompt에 cd /d "를 입력하고, 복사한 경로를 붙여 넣은 뒤 마지막에 "로 닫고 엔터 누르기
 
 그 후 다음 명령어를 한줄씩 입력
 python -m pip install pygame==2.6.1
 python main.p
+(두번째 실행부터는 python main.p 만 입력하면 됨)
 
 
 
