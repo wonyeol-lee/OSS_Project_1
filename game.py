@@ -3,12 +3,20 @@ from dataclasses import dataclass
 
 WIDTH, HEIGHT = 900, 560
 FLOOR = 498
-ROUND_SECONDS = 60
-TARGET_SCORE = 80
+WORLD_WIDTH = WIDTH * 3
+ROOMS = ("LIVING ROOM", "KITCHEN", "SUNROOM")
 GRAVITY = 1050
 JUMP_SPEED = 585
 # 각 발판의 (왼쪽 끝, 오른쪽 끝, 윗면 높이). 작은 y가 더 높은 곳이다.
-SHELVES = [(55, 170, 410), (201, 535, 335), (565, 837, 242)]
+SHELVES = [
+    (65, 205, 406), (276, 495, 310), (582, 775, 219),
+    (943, 1115, 390), (1190, 1410, 303), (1500, 1685, 210),
+    (1825, 1950, 347), (2100, 2265, 314), (2315, 2440, 386),
+]
+# 바구니는 옆에서 막히므로 뛰어넘거나 위에 올라선다.
+BASKETS = [(702, 832, 399), (1370, 1510, 380), (1950, 2070, 411)]
+GOAL = (2500, 2660, 274)
+PLATFORMS = SHELVES + BASKETS + [GOAL]
 
 
 @dataclass
@@ -35,11 +43,20 @@ class Game:
         self.grounded = True
         self.paw_time = 0.0
         self.score = 0
-        self.time_left = float(ROUND_SECONDS)
         self.state = "playing"
-        self.items = [Item("cup", 140, 0, 10), Item("book", 245, 1, 15),
-                      Item("pot", 480, 1, 30), Item("cup", 600, 2, 10),
-                      Item("vase", 793, 2, 40)]
+        self.items = [
+            Item("cup", 175, 0, 10), Item("book", 326, 1, 15),
+            Item("pot", 461, 1, 30), Item("vase", 731, 2, 40),
+            Item("cup", 1060, 3, 10), Item("cup", 1250, 4, 10),
+            Item("pot", 1370, 4, 30), Item("vase", 1643, 5, 40),
+            Item("book", 1920, 6, 15), Item("pot", 2216, 7, 30),
+            Item("cup", 2408, 8, 10),
+        ]
+
+    @property
+    def camera(self):
+        # 화면 앞쪽에 다음 발판이 보이도록 고양이를 왼쪽 40% 지점에 둔다.
+        return max(0, min(WORLD_WIDTH - WIDTH, round(self.x - WIDTH * 0.4)))
 
     def jump(self):
         if self.state == "playing" and self.grounded:
@@ -61,13 +78,20 @@ class Game:
         self.paw_time = max(0, self.paw_time - dt)
         if direction:
             self.facing = direction
-        self.x = max(18, min(WIDTH - 18, self.x + direction * 235 * dt))
+        next_x = max(24, min(WORLD_WIDTH - 24, self.x + direction * 235 * dt))
+        for left, right, top in BASKETS:
+            if self.y > top:
+                if self.x <= left - 17 < next_x:
+                    next_x = left - 17
+                if next_x < right + 17 <= self.x:
+                    next_x = right + 17
+        self.x = next_x
         old_y = self.y
         self.vy += GRAVITY * dt
         self.y += self.vy * dt
         self.grounded = False
         # 위로 점프할 때는 발판을 통과하고, 내려올 때 처음 만난 윗면에 착지한다.
-        tops = [top for left, right, top in SHELVES if left - 6 <= self.x <= right + 6]
+        tops = [top for left, right, top in PLATFORMS if left - 17 <= self.x <= right + 17]
         for top in sorted(tops + [FLOOR]):
             if self.vy >= 0 and old_y <= top <= self.y:
                 self.y, self.vy, self.grounded = top, 0, True
@@ -75,7 +99,7 @@ class Game:
         for item in self.items:
             if item.landed:
                 continue
-            item.x = max(14, min(WIDTH - 14, item.x + item.vx * dt))
+            item.x = max(14, min(WORLD_WIDTH - 14, item.x + item.vx * dt))
             if not item.falling:
                 left, right, _ = SHELVES[item.shelf]
                 item.falling = not left <= item.x <= right
@@ -87,8 +111,12 @@ class Game:
                     item.y = FLOOR
                     item.landed = True
                     self.score += item.points
-        self.time_left = max(0, self.time_left - dt)
-        if self.score >= TARGET_SCORE:
+        left, right, top = GOAL
+        if self.grounded and self.y == top and left <= self.x <= right:
+            # 도착 직전에 밀어 이미 낙하 중인 물건도 보너스에 포함한다.
+            for item in self.items:
+                if item.falling and not item.landed:
+                    item.y = FLOOR
+                    item.landed = True
+                    self.score += item.points
             self.state = "won"
-        elif self.time_left == 0:
-            self.state = "lost"

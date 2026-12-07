@@ -1,48 +1,112 @@
 """실행: python main.py   |   게임 규칙과 난이도는 game.py에 있다."""
-import math
 import pygame as pg
-from game import Game, WIDTH, HEIGHT, FLOOR, SHELVES, TARGET_SCORE
+from game import Game, WIDTH, HEIGHT, WORLD_WIDTH, ROOMS, FLOOR, SHELVES, BASKETS, GOAL
 
-INK = "#342e41"
-CREAM = "#fff1d7"
-WOOD = "#975a4b"
-ORANGE = "#e38a48"
+INK = "#352f42"
+CREAM = "#fff3dc"
+WOOD = "#965946"
 
 
 def box(s, color, x, y, w, h, radius=0):
     pg.draw.rect(s, color, (round(x), round(y), w, h), border_radius=radius)
 
 
+def window(s, x, y, w, h):
+    box(s, "#c99674", x-6, y-6, w+12, h+12, 8)
+    box(s, CREAM, x, y, w, h, 5)
+    glass = s.subsurface((x+8, y+8, w-16, h-16))
+    glass.fill("#a1ced4")
+    pg.draw.circle(glass, "#ffeaaf", (w*2//3, h//3), 24)
+    for i in range(5):
+        pg.draw.circle(glass, "#83b2a4", (i*72, h-17), 46+i%3*12)
+        pg.draw.circle(glass, "#65918a", (i*71-30, h+9), 44+i%2*15)
+    box(s, CREAM, x+w//2-4, y, 8, h)
+    box(s, CREAM, x, y+h//2, w, 6)
+    box(s, WOOD, x-15, y+h, w+30, 10, 4)
+
+
+def plant(s, x, y):
+    for dx, dy in [(-35, -70), (32, -87), (2, -105), (-25, -118), (24, -56)]:
+        pg.draw.line(s, "#477666", (x, y-25), (x+dx, y+dy), 4)
+        pg.draw.ellipse(s, "#628f78" if dx < 0 else "#477666", (x+dx-12, y+dy-17, 25, 42))
+    pg.draw.polygon(s, "#bf7053", [(x-24,y-44),(x+24,y-44),(x+18,y),(x-18,y)])
+    box(s, "#e09167", x-28, y-48, 56, 12, 4)
+
+
 def room():
-    s = pg.Surface((WIDTH, HEIGHT))
-    s.fill("#f3d8af")
-    for x in range(0, WIDTH, 30):
-        box(s, "#edd0a7", x, 0, 3, FLOOR)
-    # 저녁 햇빛이 드는 창과 벽 액자
-    box(s, WOOD, 90, 91, 222, 142, 7)
-    box(s, "#a6cecd", 99, 100, 204, 123)
-    pg.draw.circle(s, "#ffe6a4", (260, 133), 22)
-    pg.draw.polygon(s, "#7ea9a0", [(99, 195), (159, 152), (222, 196), (265, 172), (302, 201), (302, 223), (99, 223)])
-    box(s, CREAM, 194, 100, 7, 123)
-    box(s, CREAM, 99, 161, 204, 6)
-    box(s, WOOD, 79, 227, 245, 10, 4)
-    box(s, WOOD, 429, 105, 68, 76, 3)
-    box(s, CREAM, 435, 111, 56, 64)
-    pg.draw.circle(s, "#deaa54", (462, 134), 12)
-    pg.draw.polygon(s, "#829f94", [(438, 167), (457, 143), (471, 158), (480, 148), (489, 167)])
-    for x in (73, 143):
-        box(s, WOOD, x, 415, 10, 83)
-    for x in (220, 505):
-        box(s, WOOD, x, 340, 13, 158)
-    for x in (596, 796):
-        pg.draw.polygon(s, WOOD, [(x, 252), (x + 23, 252), (x, 279)])
+    # 게임 화면의 세 배 크기로 배경을 한 번만 그리고, 필요한 사각형만 화면에 복사한다.
+    s = pg.Surface((WORLD_WIDTH, HEIGHT))
+    s.fill("#f5dfbb")
+    for x in range(0, WIDTH, 32):
+        box(s, "#f0d5ad", x, 0, 4, FLOOR)
+    box(s, "#d7e7db", WIDTH, 0, WIDTH, FLOOR)
+    for y in range(100, FLOOR, 38):
+        for x in range(WIDTH, WIDTH*2, 75):
+            box(s, "#c7dcd1", x, y, 74, 36, 4)
+    box(s, "#f5d2bc", WIDTH*2, 0, WIDTH, FLOOR)
+    for x in (WIDTH, WIDTH*2):
+        box(s, "#af755d", x-9, 0, 18, FLOOR)
+        box(s, "#d69c71", x-6, 0, 7, FLOOR)
+    box(s, "#ca946f", 0, FLOOR-21, WORLD_WIDTH, 21)
+    box(s, "#eab589", 0, FLOOR-22, WORLD_WIDTH, 5)
+    window(s, 78, 113, 231, 155)
+    window(s, 991, 136, 220, 137)
+    window(s, 1877, 102, 285, 169)
+    window(s, 2426, 89, 234, 168)
+    # 소파와 쿠션, 액자
+    box(s, "#82998a", 251, 359, 346, 123, 34)
+    for x in (277, 427):
+        box(s, "#a1b6a0", x, 370, 143, 75, 17)
+    box(s, "#e8b35e", 305, 388, 61, 51, 10)
+    box(s, "#f6dcc0", 493, 382, 53, 55, 11)
+    box(s, "#6c897e", 246, 428, 355, 55, 18)
+    for x in (258, 568):
+        box(s, WOOD, x, 481, 17, 17)
+    for x in (405, 492):
+        box(s, WOOD, x, 112, 69, 84, 4)
+        box(s, CREAM, x+5, 117, 59, 74)
+        pg.draw.circle(s, "#efaa63", (x+35, 144), 14)
+        pg.draw.polygon(s, "#7ea295", [(x+9,181),(x+24,157),(x+39,171),(x+51,160),(x+60,181)])
+    for x in (1222, 1398, 1574):
+        box(s, "#60847e", x, 414, 171, 84, 5)
+        box(s, "#7c9f94", x+6, 420, 159, 72, 4)
+        box(s, "#f6d295", x+68, 433, 35, 5, 2)
+    box(s, "#fff1d4", 1216, 402, 536, 13, 5)
+    for x in (1305, 1735):
+        box(s, WOOD, x-2, 54, 4, 52)
+        pg.draw.circle(s, CREAM, (x, 128), 13)
+        pg.draw.polygon(s, "#ce7752", [(x-10,101),(x+10,101),(x+29,127),(x-29,127)])
+    for x in (643, 1772, 2170, 2250, 2610):
+        plant(s, x, FLOOR)
     for left, right, top in SHELVES:
-        box(s, WOOD, left, top, right - left, 13, 5)
-        box(s, "#c8815b", left, top, right - left, 5, 2)
-    box(s, "#ad7562", 0, FLOOR, WIDTH, HEIGHT - FLOOR)
-    for x in range(30, WIDTH, 144):
-        pg.draw.line(s, WOOD, (x, FLOOR + 4), (x - 34, HEIGHT), 2)
-    box(s, "#714d46", 0, FLOOR, WIDTH, 4)
+        if top > 350:
+            for x in (left+12, right-23):
+                box(s, WOOD, x, top+8, 11, FLOOR-top-8)
+        else:
+            for x in (left+18, right-39):
+                pg.draw.polygon(s, WOOD, [(x,top+10),(x+23,top+10),(x,top+33)])
+        box(s, WOOD, left, top, right-left, 15, 5)
+        box(s, "#cf845b", left, top, right-left, 6, 3)
+    for left, right, top in BASKETS:
+        box(s, "#af7444", left, top, right-left, FLOOR-top, 10)
+        for y in range(top+18, FLOOR-5, 13):
+            box(s, "#dc9e5f", left+3, y, right-left-6, 8, 4)
+        for x in range(left+11, right-3, 24):
+            box(s, "#bf834a", x, top+10, 5, FLOOR-top-13, 2)
+        box(s, "#784d37", left-4, top, right-left+8, 11, 5)
+        box(s, "#ffcc83", left-4, top, right-left+8, 5, 2)
+        cx = (left+right)//2
+        pg.draw.lines(s, CREAM, False, [(cx-13,top+40),(cx,top+28),(cx+13,top+40)], 5)
+    left, right, top = GOAL
+    box(s, WOOD, left-7, top+21, right-left+14, 15, 6)
+    box(s, "#b64357", left, top, right-left, 27, 13)
+    box(s, "#ea6972", left, top, right-left, 18, 9)
+    for x in range(left+16, right-4, 21):
+        pg.draw.circle(s, "#ffd3ae", (x,top+9), 3)
+    box(s, "#ad7562", 0, FLOOR, WORLD_WIDTH, HEIGHT-FLOOR)
+    for x in range(30, WORLD_WIDTH, 144):
+        pg.draw.line(s, WOOD, (x, FLOOR+4), (x-34, HEIGHT), 2)
+    box(s, "#714d46", 0, FLOOR, WORLD_WIDTH, 4)
     return s
 
 
@@ -68,11 +132,11 @@ def cat(s, game, walking):
         box(sprite, body, 46 - stride, 40, 9, 11, 4)
     if game.facing < 0:
         sprite = pg.transform.flip(sprite, True, False)
-    s.blit(sprite, (round(game.x) - 42, round(game.y) - 51))
+    s.blit(sprite, (round(game.x) - game.camera - 42, round(game.y) - 51))
 
 
-def draw_item(s, item):
-    x, y = round(item.x), round(item.y)
+def draw_item(s, item, camera):
+    x, y = round(item.x) - camera, round(item.y)
     color = {"cup": "#608f95", "book": "#be565c", "pot": "#bd704b", "vase": "#677bad"}[item.kind]
     if item.landed and item.kind != "book":
         for offset, h in [(-10, 7), (1, 11), (10, 5)]:
@@ -94,12 +158,68 @@ def draw_item(s, item):
         box(s, CREAM, x-10, y-18, 20, 3)
 
 
+def label(screen, font, words, x, y, color=CREAM):
+    text = font.render(words, True, color)
+    screen.blit(text, text.get_rect(center=(x, y)))
+
+
+def draw(screen, background, fonts, game, walking):
+    small, medium, large = fonts
+    screen.blit(background, (0, 0), (game.camera, 0, WIDTH, HEIGHT))
+    for item in game.items:
+        draw_item(screen, item, game.camera)
+    gx = (GOAL[0]+GOAL[1])//2 - game.camera
+    if game.state == "won":
+        # 도착한 고양이는 쿠션 가운데에서 동그랗게 몸을 만다.
+        y = GOAL[2]
+        pg.draw.ellipse(screen, "#df8443", (gx-36, y-32, 64, 32))
+        box(screen, "#e8934d", gx+4, y-26, 33, 26, 10)
+        for x in (gx+5, gx+25):
+            pg.draw.polygon(screen, "#e8934d", [(x,y-21),(x+2,y-32),(x+11,y-21)])
+            pg.draw.line(screen, INK, (x+2,y-12), (x+7,y-12), 2)
+        box(screen, "#bf6038", gx-31, y-10, 40, 10, 5)
+        label(screen, small, "Z", gx+40, y-44, INK)
+        label(screen, medium, "Z", gx+54, y-64, INK)
+    else:
+        box(screen, INK, gx-44, 126, 88, 32, 15)
+        label(screen, small, "GOAL", gx, 143)
+        pg.draw.polygon(screen, INK, [(gx-9,156),(gx+9,156),(gx,166)])
+        cat(screen, game, walking and game.state == "playing" and game.grounded)
+
+    box(screen, INK, 0, 0, WIDTH, 54)
+    label(screen, medium, "CAT CHAOS", 95, 28)
+    label(screen, small, ROOMS[int(game.x // WIDTH)], 252, 28, "#ffc38d")
+    progress = min(1, max(0, (game.x-38)/(GOAL[0]-38)))
+    box(screen, "#66576b", 360, 24, 310, 7, 3)
+    box(screen, "#fbb575", 360, 24, round(310*progress), 7, 3)
+    pg.draw.circle(screen, CREAM, (360+round(310*progress), 27), 6)
+    label(screen, medium, f"{game.score} pts", 808, 28)
+    box(screen, INK, 17, 511, 379, 36, 12)
+    label(screen, small, "A/D   Move      SPACE   Jump      F   Swat", 207, 530)
+    box(screen, INK, 653, 511, 230, 36, 12)
+    label(screen, small, "Find the red cushion  >>" if game.state != "won" else "Home sweet home", 768, 530)
+    if game.state == "ready":
+        box(screen, INK, 171, 147, 558, 231, 20)
+        label(screen, small, "CAT CHAOS", 450, 182, "#ffc38d")
+        label(screen, large, "The Sunny Spot", 450, 232)
+        label(screen, small, "Jump over baskets and reach the red cushion on the right.", 450, 277)
+        label(screen, small, "Swat objects off shelves for bonus points.", 450, 302)
+        label(screen, small, "ENTER   /   START", 450, 347, "#ffc38d")
+    elif game.state == "won":
+        box(screen, INK, 63, 158, 482, 215, 18)
+        label(screen, small, "STAGE CLEAR", 304, 194, "#ffc38d")
+        label(screen, large, "Nap time!", 304, 244)
+        count = sum(i.landed for i in game.items)
+        label(screen, medium, f"{count} / {len(game.items)} objects     {game.score} pts", 304, 292)
+        label(screen, small, "ENTER   /   PLAY AGAIN", 304, 341, "#ffc38d")
+
+
 def main():
     pg.display.init()
     pg.font.init()
     screen = pg.display.set_mode((WIDTH, HEIGHT))
-    pg.display.set_caption("Cat Chaos | Afternoon Mischief")
-    small, medium, large = [pg.font.Font(None, n) for n in (23, 32, 67)]
+    pg.display.set_caption("Cat Chaos | The Sunny Spot")
+    fonts = [pg.font.Font(None, n) for n in (23, 32, 67)]
     background = room()
     clock = pg.time.Clock()
     game = Game()
@@ -121,29 +241,12 @@ def main():
                     game.swat()
         keys = pg.key.get_pressed()
         direction = int(keys[pg.K_RIGHT] or keys[pg.K_d]) - int(keys[pg.K_LEFT] or keys[pg.K_a])
-        game.step(dt, direction)
-        screen.blit(background, (0, 0))
-        for item in game.items:
-            draw_item(screen, item)
-        cat(screen, game, direction and game.state == "playing" and game.grounded)
-        box(screen, INK, 0, 0, WIDTH, 54)
-        screen.blit(medium.render("CAT CHAOS", True, CREAM), (24, 16))
-        screen.blit(small.render("LIVING ROOM", True, "#f4b484"), (170, 20))
-        screen.blit(medium.render(f"{game.score} / {TARGET_SCORE} pts", True, CREAM), (625, 16))
-        screen.blit(medium.render(f"{math.ceil(game.time_left):02}s", True, CREAM), (824, 16))
-        screen.blit(small.render("A/D  MOVE      SPACE  JUMP      F  SWAT", True, CREAM), (24, 525))
-        if game.state != "playing":
-            title, line = {
-                "ready": ("Afternoon Mischief", "Hop onto the furniture. Face an object and swat it off!"),
-                "won": ("Perfect mischief!", f"You made {game.score} points before the clock ran out."),
-                "lost": ("Nap time!", f"You made {game.score} of {TARGET_SCORE} points. Try the vase for 40!"),
-            }[game.state]
-            box(screen, INK, 176, 170, 548, 198, 17)
-            for font, words, cy, color in [
-                (large, title, 226, CREAM), (small, line, 279, CREAM),
-                (small, "ENTER  /  PLAY", 329, "#f4b484")]:
-                text = font.render(words, True, color)
-                screen.blit(text, text.get_rect(center=(WIDTH // 2, cy)))
+        # 느린 컴퓨터에서도 점프 높이와 착지 판정을 일정하게 유지한다.
+        while dt > 0:
+            step = min(dt, 1/120)
+            game.step(step, direction)
+            dt -= step
+        draw(screen, background, fonts, game, direction)
         pg.display.flip()
     pg.quit()
 
