@@ -1,6 +1,30 @@
 """실행: python main.py   |   게임 규칙과 난이도는 game.py에 있다."""
+from functools import lru_cache
+from pathlib import Path
 import pygame as pg
 from game import Game, WIDTH, HEIGHT, WORLD_WIDTH, ROOMS, FLOOR, SHELVES, BASKETS, GOAL
+
+GAME_TITLE = "Cat Chaos"
+COATS = {
+    "Orange Tabby": ("#df8443", "#ab5b37"),
+    "Russian Blue": ("#778b9b", "#90bba2"),
+    "Black Cat": ("#1c1c22", "#edc75a"),
+    "White Cat": ("#fffefd", "#548599"),
+    "Siamese": ("#e6d5b9", "#54403b"),
+    "Silver Tabby": ("#aebbc6", "#677584"),
+    "Tuxedo": ("#454352", "#fff3dc"),
+    "Calico": ("#f4e3cb", "#d48c54"),
+}
+SAVE = Path.home() / ".cat_chaos_coat"
+
+
+def load_coat():
+    try:
+        saved = SAVE.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        saved = ""
+    return saved if saved in COATS else "Orange Tabby"
+
 
 INK = "#352f42"
 CREAM = "#fff3dc"
@@ -110,26 +134,46 @@ def room():
     return s
 
 
-def cat(s, game, walking):
+def cat_sprite(coat, walking=False, swatting=False):
     # 작은 투명 그림을 그려 진행 방향에 따라 좌우 반전한다.
     sprite = pg.Surface((85, 58), pg.SRCALPHA)
-    body = "#df8443"
+    body, marking = COATS[coat]
     pg.draw.lines(sprite, body, False, [(22, 36), (13, 36), (8, 29), (8, 19)], 7)
     pg.draw.ellipse(sprite, body, (16, 25, 41, 23))
     pg.draw.polygon(sprite, body, [(39, 19), (40, 3), (51, 12), (59, 11), (68, 3), (69, 25)])
     box(sprite, body, 38, 13, 31, 25, 9)
     pg.draw.polygon(sprite, "#ffc6a3", [(42, 8), (43, 16), (48, 13)])
-    pg.draw.circle(sprite, INK, (61, 22), 2)
+    eye = INK
+    if coat == "Siamese":
+        pg.draw.lines(sprite, marking, False, [(22, 36), (13, 36), (8, 29), (8, 19)], 7)
+        pg.draw.polygon(sprite, marking, [(59, 12), (68, 3), (69, 17)])
+        pg.draw.polygon(sprite, marking, [(39, 19), (40, 3), (51, 12)])
+        pg.draw.ellipse(sprite, marking, (51, 16, 18, 18))
+        eye = "#84c8df"
+    elif coat in ("Russian Blue", "Black Cat", "White Cat"):
+        eye = marking
+    pg.draw.circle(sprite, eye, (61, 22), 2)
     pg.draw.circle(sprite, "#794a43", (68, 26), 2)
-    for x in (28, 35):
-        pg.draw.line(sprite, "#ab5b37", (x, 26), (x + 1, 32), 3)
+    if coat == "Calico":
+        pg.draw.ellipse(sprite, marking, (20, 29, 15, 11))
+        pg.draw.ellipse(sprite, INK, (38, 27, 10, 8))
+    elif coat == "Tuxedo":
+        pg.draw.ellipse(sprite, marking, (46, 28, 15, 9))
+    elif coat in ("Orange Tabby", "Silver Tabby"):
+        for x in (28, 35):
+            pg.draw.line(sprite, marking, (x, 26), (x + 1, 32), 3)
     stride = 3 if walking and pg.time.get_ticks() // 120 % 2 else 0
     box(sprite, body, 21 + stride, 41, 9, 10, 4)
-    if game.paw_time > 0:
+    if swatting:
         box(sprite, body, 50, 32, 29, 8, 4)
         pg.draw.line(sprite, CREAM, (74, 27), (81, 23), 2)
     else:
         box(sprite, body, 46 - stride, 40, 9, 11, 4)
+    return sprite
+
+
+def cat(s, game, walking, coat):
+    sprite = cat_sprite(coat, walking, game.paw_time > 0)
     if game.facing < 0:
         sprite = pg.transform.flip(sprite, True, False)
     s.blit(sprite, (round(game.x) - game.camera - 42, round(game.y) - 51))
@@ -163,90 +207,176 @@ def label(screen, font, words, x, y, color=CREAM):
     screen.blit(text, text.get_rect(center=(x, y)))
 
 
-def draw(screen, background, fonts, game, walking):
+@lru_cache(maxsize=6)
+def keeper_sprite(pose, left):
+    path = Path(__file__).resolve().parent / "assets" / f"keeper_{pose}.png"
+    sprite = pg.image.load(str(path)).convert_alpha()
+    if left and pose == "turn":
+        sprite = pg.transform.flip(sprite, True, False)
+    return sprite
+
+
+def caretaker(screen, game):
+    x = 670 - round(game.camera * 0.15)
+    box(screen, "#916e68", x-63, 65, 126, 143, 12)
+    box(screen, "#fff0d5", x-60, 68, 120, 137, 10)
+    box(screen, "#c1d6cb", x-55, 73, 110, 129, 8)
+    sprite = keeper_sprite(game.gaze, game.x-game.camera < x)
+    screen.blit(sprite, sprite.get_rect(midbottom=(x, 202)))
+    box(screen, WOOD, x-67, 202, 134, 7, 3)
+
+
+def draw(screen, background, fonts, game, walking, coat):
+    import math
     small, medium, large = fonts
     screen.blit(background, (0, 0), (game.camera, 0, WIDTH, HEIGHT))
+    caretaker(screen, game)
     for item in game.items:
         draw_item(screen, item, game.camera)
-    gx = (GOAL[0]+GOAL[1])//2 - game.camera
-    if game.state == "won":
-        # 도착한 고양이는 쿠션 가운데에서 동그랗게 몸을 만다.
-        y = GOAL[2]
-        pg.draw.ellipse(screen, "#df8443", (gx-36, y-32, 64, 32))
-        box(screen, "#e8934d", gx+4, y-26, 33, 26, 10)
-        for x in (gx+5, gx+25):
-            pg.draw.polygon(screen, "#e8934d", [(x,y-21),(x+2,y-32),(x+11,y-21)])
-            pg.draw.line(screen, INK, (x+2,y-12), (x+7,y-12), 2)
-        box(screen, "#bf6038", gx-31, y-10, 40, 10, 5)
-        label(screen, small, "Z", gx+40, y-44, INK)
-        label(screen, medium, "Z", gx+54, y-64, INK)
-    else:
-        box(screen, INK, gx-44, 126, 88, 32, 15)
-        label(screen, small, "GOAL", gx, 143)
-        pg.draw.polygon(screen, INK, [(gx-9,156),(gx+9,156),(gx,166)])
-        cat(screen, game, walking and game.state == "playing" and game.grounded)
-
+    cat(screen, game, walking and game.state == "playing" and game.grounded, coat)
+    status, tint = {
+        "away": ("BACK TURNED", "#b7e1bc"),
+        "turn": ("TURNING ...", "#ffd38b"),
+        "watch": ("WATCHING", "#ffa7a3"),
+    }[game.gaze]
     box(screen, INK, 0, 0, WIDTH, 54)
-    label(screen, medium, "CAT CHAOS", 95, 28)
-    label(screen, small, ROOMS[int(game.x // WIDTH)], 252, 28, "#ffc38d")
-    progress = min(1, max(0, (game.x-38)/(GOAL[0]-38)))
-    box(screen, "#66576b", 360, 24, 310, 7, 3)
-    box(screen, "#fbb575", 360, 24, round(310*progress), 7, 3)
-    pg.draw.circle(screen, CREAM, (360+round(310*progress), 27), 6)
-    label(screen, medium, f"{game.score} pts", 808, 28)
-    box(screen, INK, 17, 511, 379, 36, 12)
-    label(screen, small, "A/D   Move      SPACE   Jump      F   Swat", 207, 530)
-    box(screen, INK, 653, 511, 230, 36, 12)
-    label(screen, small, "Find the red cushion  >>" if game.state != "won" else "Home sweet home", 768, 530)
-    if game.state == "ready":
-        box(screen, INK, 171, 147, 558, 231, 20)
-        label(screen, small, "CAT CHAOS", 450, 182, "#ffc38d")
-        label(screen, large, "The Sunny Spot", 450, 232)
-        label(screen, small, "Jump over baskets and reach the red cushion on the right.", 450, 277)
-        label(screen, small, "Swat objects off shelves for bonus points.", 450, 302)
-        label(screen, small, "ENTER   /   START", 450, 347, "#ffc38d")
-    elif game.state == "won":
-        box(screen, INK, 63, 158, 482, 215, 18)
-        label(screen, small, "STAGE CLEAR", 304, 194, "#ffc38d")
-        label(screen, large, "Nap time!", 304, 244)
-        count = sum(i.landed for i in game.items)
-        label(screen, medium, f"{count} / {len(game.items)} objects     {game.score} pts", 304, 292)
-        label(screen, small, "ENTER   /   PLAY AGAIN", 304, 341, "#ffc38d")
+    label(screen, medium, GAME_TITLE, 94, 28)
+    label(screen, small, ROOMS[int(game.x // WIDTH)], 242, 28)
+    box(screen, tint, 329, 9, 178, 36, 12)
+    label(screen, medium, status, 418, 28, INK)
+    label(screen, medium, f"{game.broken} / 9 broken", 625, 28)
+    secs = math.ceil(game.remaining)
+    label(screen, medium, f"{secs//60:02}:{secs%60:02}", 833, 28)
+    box(screen, INK, 15, 513, 420, 34, 10)
+    label(screen, small, "A/D   Move       SPACE   Jump       F   Swat", 225, 530)
+    prompt = {"away":"Move and swat!", "turn":"Land and stand still!", "watch":"Stay perfectly still!"}
+    box(screen, INK, 629, 513, 255, 34, 10)
+    label(screen, small, prompt[game.gaze], 756, 530, tint)
+    if game.state == "playing":
+        return
+    title, line1, line2 = {
+        "caught": ("Caught in the act!", "The keeper saw the cat move.", "During TURNING, release the keys and finish your jump."),
+        "timeout": ("Time is up!", "The ten-minute round is over.", "Follow the shelves through all three rooms."),
+        "won": ("Perfect mischief!", "Every breakable object hit the floor.", "You slipped past the keeper."),
+    }[game.state]
+    box(screen, INK, 103, 210, 694, 235, 18)
+    label(screen, small, title, 450, 235, "#ffc38d")
+    label(screen, large, GAME_TITLE, 450, 279)
+    label(screen, small, line1, 450, 325)
+    label(screen, small, line2, 450, 352)
+    label(screen, medium, f"{game.score} pts     |     ENTER for main menu",450,410,CREAM)
+
+
+def menu_buttons(page):
+    if page == "home":
+        return [(pg.Rect(305, 321, 290, 52), "Start Game"),
+                (pg.Rect(305, 385, 290, 49), "Cat Shop")]
+    cards = [(pg.Rect(114 + (i % 4) * 170, 185 + (i // 4) * 95, 156, 86), name)
+             for i, name in enumerate(COATS)]
+    return cards + [(pg.Rect(350, 382, 200, 44), "Back")]
+
+
+def draw_menu(screen, background, fonts, page, coat, focus, notice):
+    small, medium, large = fonts
+    screen.blit(background, (0, 0))
+    box(screen, INK, 80, 75, 740, 410, 24)
+    label(screen, large, GAME_TITLE, 450, 133)
+    if page == "home":
+        sprite = pg.transform.scale2x(cat_sprite(coat))
+        screen.blit(sprite, sprite.get_rect(center=(450, 210)))
+        label(screen, small, "Break all 9 objects in 10 minutes. Freeze when watched.", 450, 281)
+    else:
+        label(screen, medium, "Cat Shop", 450, 162, "#ffc38d")
+    for i, (rect, name) in enumerate(menu_buttons(page)):
+        selected = name == coat
+        color = "#c0dfc5" if selected or name == "Start Game" else CREAM
+        pg.draw.rect(screen, color, rect, border_radius=12)
+        if i == focus:
+            pg.draw.rect(screen, "#ec9c60", rect.inflate(6, 6), 3, border_radius=14)
+        if name in COATS:
+            sprite = pg.transform.smoothscale(cat_sprite(name), (64, 44))
+            screen.blit(sprite, sprite.get_rect(center=(rect.centerx, rect.y + 25)))
+            label(screen, small, name, rect.centerx, rect.y + 55, INK)
+            label(screen, small, "Equipped" if selected else "Equip", rect.centerx, rect.y + 75, INK)
+        else:
+            label(screen, medium, name, *rect.center, INK)
+    label(screen, small, notice or "Click or use arrow keys and Enter", 450, 459)
 
 
 def main():
     pg.display.init()
     pg.font.init()
     screen = pg.display.set_mode((WIDTH, HEIGHT))
-    pg.display.set_caption("Cat Chaos | The Sunny Spot")
+    pg.display.set_caption(GAME_TITLE)
     fonts = [pg.font.Font(None, n) for n in (23, 32, 67)]
     background = room()
     clock = pg.time.Clock()
-    game = Game()
-    game.state = "ready"
+    page = "home"
+    focus = 0
+    coat = load_coat()
+    notice = ""
+    game = None
     running = True
     while running:
-        dt = min(clock.tick(60) / 1000, 0.05)
+        elapsed = clock.tick(60) / 1000
+        if page == "round":
+            game.advance_clock(elapsed)
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 running = False
+                continue
+            if page == "round":
+                if event.type == pg.KEYDOWN:
+                    if game.state != "playing" and event.key in (pg.K_RETURN, pg.K_ESCAPE):
+                        page, focus = "home", 0
+                    elif event.key == pg.K_ESCAPE:
+                        page, focus = "home", 0
+                    elif event.key == pg.K_SPACE:
+                        game.jump()
+                    elif event.key == pg.K_f:
+                        game.swat()
+                continue
+            buttons = menu_buttons(page)
+            choice = None
+            if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                choice = next((name for rect, name in buttons if rect.collidepoint(event.pos)), None)
             elif event.type == pg.KEYDOWN:
-                if event.key == pg.K_ESCAPE:
-                    running = False
-                elif event.key == pg.K_RETURN and game.state != "playing":
-                    game = Game()
-                elif event.key == pg.K_SPACE:
-                    game.jump()
-                elif event.key == pg.K_f:
-                    game.swat()
-        keys = pg.key.get_pressed()
-        direction = int(keys[pg.K_RIGHT] or keys[pg.K_d]) - int(keys[pg.K_LEFT] or keys[pg.K_a])
-        # 느린 컴퓨터에서도 점프 높이와 착지 판정을 일정하게 유지한다.
-        while dt > 0:
-            step = min(dt, 1/120)
-            game.step(step, direction)
-            dt -= step
-        draw(screen, background, fonts, game, direction)
+                if event.key in (pg.K_LEFT, pg.K_UP):
+                    focus = (focus - 1) % len(buttons)
+                elif event.key in (pg.K_RIGHT, pg.K_DOWN):
+                    focus = (focus + 1) % len(buttons)
+                elif event.key == pg.K_RETURN:
+                    choice = buttons[focus][1]
+                elif event.key == pg.K_ESCAPE:
+                    if page == "home":
+                        running = False
+                    else:
+                        choice = "Back"
+            if choice == "Start Game":
+                game = Game()
+                page = "round"
+            elif choice == "Cat Shop":
+                page, focus, notice = "shop", list(COATS).index(coat), ""
+            elif choice == "Back":
+                page, focus, notice = "home", 1, ""
+            elif choice in COATS:
+                coat, focus = choice, list(COATS).index(choice)
+                try:
+                    SAVE.write_text(coat, encoding="utf-8")
+                    notice = ""
+                except OSError:
+                    notice = "Equipped for this session only."
+        if page == "round":
+            keys = pg.key.get_pressed()
+            direction = int(keys[pg.K_RIGHT] or keys[pg.K_d]) - int(keys[pg.K_LEFT] or keys[pg.K_a])
+            dt = min(elapsed, 0.05)
+            while dt > 0:
+                step = min(dt, 1/120)
+                game.step(step, direction)
+                dt -= step
+            draw(screen, background, fonts, game, direction, coat)
+        else:
+            draw_menu(screen, background, fonts, page, coat, focus, notice)
         pg.display.flip()
     pg.quit()
 

@@ -1,5 +1,6 @@
 """고양이와 물건의 움직임. 좌표 (x, y)는 발 또는 물건 밑면의 중앙이다."""
 from dataclasses import dataclass
+import random
 
 WIDTH, HEIGHT = 900, 560
 FLOOR = 498
@@ -44,6 +45,9 @@ class Game:
         self.paw_time = 0.0
         self.score = 0
         self.state = "playing"
+        self.remaining = 600.0
+        self.gaze = "away"
+        self.phase_left = random.uniform(4.5, 8)
         self.items = [
             Item("cup", 175, 0, 10), Item("book", 326, 1, 15),
             Item("pot", 461, 1, 30), Item("vase", 731, 2, 40),
@@ -60,17 +64,47 @@ class Game:
 
     def jump(self):
         if self.state == "playing" and self.grounded:
+            if self.gaze == "watch":
+                self.state = "caught"
+                return
             self.grounded = False
             self.vy = -JUMP_SPEED
 
     def swat(self):
         if self.state != "playing" or self.paw_time > 0:
             return
+        if self.gaze == "watch":
+            self.state = "caught"
+            return
         self.paw_time = 0.18
         for item in self.items:
             ahead = (item.x - self.x) * self.facing
             if not item.landed and not item.falling and -6 <= ahead <= 61 and abs(item.y - self.y) < 32:
                 item.vx = self.facing * 300
+
+    def advance_clock(self, dt):
+        if self.state != "playing":
+            return
+        self.remaining = max(0, self.remaining - dt)
+        if self.remaining <= 0.000001:
+            self.remaining = 0
+            self.state = "timeout"
+            return
+        self.phase_left -= dt
+        while self.phase_left <= 0:
+            if self.gaze == "away":
+                self.gaze = "turn"
+                self.phase_left += 1.5
+            elif self.gaze == "turn":
+                self.gaze = "watch"
+                self.phase_left += random.uniform(1.6, 3.6)
+            else:
+                self.gaze = "away"
+                self.phase_left += random.uniform(4.5, 8)
+
+    @property
+    def broken(self):
+        return sum(i.landed and i.kind != "book" for i in self.items)
 
     def step(self, dt, direction):
         if self.state != "playing":
@@ -85,6 +119,9 @@ class Game:
                     next_x = left - 17
                 if next_x < right + 17 <= self.x:
                     next_x = right + 17
+        if self.gaze == "watch" and (next_x != self.x or not self.grounded or self.paw_time > 0):
+            self.state = "caught"
+            return
         self.x = next_x
         old_y = self.y
         self.vy += GRAVITY * dt
@@ -111,12 +148,5 @@ class Game:
                     item.y = FLOOR
                     item.landed = True
                     self.score += item.points
-        left, right, top = GOAL
-        if self.grounded and self.y == top and left <= self.x <= right:
-            # 도착 직전에 밀어 이미 낙하 중인 물건도 보너스에 포함한다.
-            for item in self.items:
-                if item.falling and not item.landed:
-                    item.y = FLOOR
-                    item.landed = True
-                    self.score += item.points
+        if self.broken == sum(i.kind != "book" for i in self.items):
             self.state = "won"
