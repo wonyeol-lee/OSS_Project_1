@@ -10,8 +10,8 @@ main.py 를 다운 받은 파일 폴더를 열어서 파일 탐색기 위쪽 주
 
 그 후 다음 명령어를 한줄씩 입력
 python -m pip install pygame==2.6.1
-python main.p
-(두번째 실행부터는 python main.p 만 입력하면 됨)
+python main.py
+(두번째 실행부터는 python main.py 만 입력하면 됨)
 
 
 
